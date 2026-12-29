@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload - Vidora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="yt-main">
+    <div class="yt-card" style="max-width:640px;">
+      <h2 style="margin-top:0; font-size:17px;">Upload Video (Up to 500MB)</h2>
+      <div id="signin-alert" style="display:none; color:#cc181e; font-weight:bold; margin-bottom:10px;">
+        Please <a href="login.html">sign in</a> first to upload videos.
+      </div>
+
+      <form id="upload-form">
+        <label class="field-label">Select Video File (.mp4, .webm, .mov — max 500MB)</label>
+        <input type="file" id="file-input" accept="video/mp4,video/webm,video/quicktime" style="margin-bottom:12px;" required>
+
+        <label class="field-label">Title</label>
+        <input type="text" id="title-input" class="yt-input" maxlength="90" required>
+
+        <label class="field-label">Description</label>
+        <textarea id="desc-input" class="yt-textarea" rows="3" maxlength="1000"></textarea>
+
+        <label class="field-label">Category</label>
+        <select id="cat-input" class="yt-select">
+          <option value="Gaming">Gaming</option>
+          <option value="Tech &amp; Gaming">Tech &amp; Retro</option>
+          <option value="Comedy">Comedy</option>
+          <option value="Animation">Animation</option>
+          <option value="Music">Music</option>
+          <option value="Vlogs">Vlogs</option>
+        </select>
+
+        <button type="submit" id="publish-btn" class="yt-btn yt-btn-blue">Publish</button>
+      </form>
+      <p id="upload-msg" style="font-size:12px; color:#555;"></p>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initLayout, pageHref } from "./ui.js";
+    import { getCurrentUser, saveUploadedVideo } from "./storage.js";
+
+    initLayout("");
+    const user = getCurrentUser();
+    if (!user) {
+      document.getElementById("signin-alert").style.display = "block";
+      document.getElementById("upload-form").style.display = "none";
+    }
+
+    function grabThumbnailAndDuration(blob) {
+      return new Promise((resolve) => {
+        const vid = document.createElement("video");
+        vid.muted = true;
+        vid.preload = "metadata";
+        vid.src = URL.createObjectURL(blob);
+
+        vid.onloadeddata = () => {
+          vid.currentTime = Math.min(1, (vid.duration || 1) / 2);
+        };
+
+        vid.onseeked = () => {
+          constmins = Math.floor((vid.duration || 0) / 60);
+const secs = Math.floor((vid.duration || 0) % 60).toString().padStart(2, "0");
+const canvas = document.createElement("canvas");
+canvas.width = 320;
+canvas.height = 180;
+canvas.getContext("2d").drawImage(vid, 0, 0, canvas.width, canvas.height);
+URL.revokeObjectURL(vid.src);
+resolve({
+thumbnailUrl: canvas.toDataURL("image/jpeg", 0.78),
+duration: ${mins}:${secs}
+});
+};
+vid.onerror = () => resolve({ thumbnailUrl: "", duration: "0:00" });
+});
+}
+document.getElementById("upload-form").addEventListener("submit", async (e) => {
+e.preventDefault();
+const file = document.getElementById("file-input").files[0];
+if (!file) return;
+const msg = document.getElementById("upload-msg");
+const btn = document.getElementById("publish-btn");
+btn.disabled = true;
+msg.textContent = "Processing video and generating thumbnail...";
+try {
+const meta = await grabThumbnailAndDuration(file);
+const saved = await saveUploadedVideo({
+title: document.getElementById("title-input").value,
+description: document.getElementById("desc-input").value,
+category: document.getElementById("cat-input").value,
+fileBlob: file,
+thumbnailUrl: meta.thumbnailUrl,
+duration: meta.duration
+});
+window.location.href = pageHref("watch.html?v=" + saved.id);
+} catch (err) {
+msg.style.color = "#cc181e";
+msg.textContent = err.message;
+btn.disabled = false;
+}
+});
+  </script>
+</body>
+</html>
