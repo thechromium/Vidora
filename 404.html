@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Vidora</title>
+  <script>
+    // Redirect /user/username requests on GitHub Pages into channel.html while keeping the clean URL
+    const path = window.location.pathname;
+    const userIdx = path.indexOf("/user/");
+    if (userIdx !== -1) {
+      const base = path.slice(0, userIdx + 1);
+      const slug = path.slice(userIdx + 6).replace(/\/$/, "");
+      sessionStorage.setItem("vidora_clean_route", path);
+      window.location.replace(`${base}channel.html?u=${encodeURIComponent(slug)}`);
+    } else {
+      window.location.replace("./index.html");
+    }
+  </script>
+</head>
+<body></body>
+</html>
