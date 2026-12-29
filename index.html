@@ -60,11 +60,13 @@
         .map((v) => {
           const ch = getChannel(v.username);
           const author = ch ? ch.displayName : v.username;
-          const thumb = v.thumbnailUrl || "https://placeholder.com";
+          const thumbHtml = v.thumbnailUrl
+            ? `<img src="${esc(v.thumbnailUrl)}" alt="${esc(v.title)}" onerror="this.style.display='none'">`
+            : "";
           return `
             <div class="vid-item">
               <a href="${pageHref("watch.html?v=" + v.id)}" class="vid-thumb-box">
-                <img src="${esc(thumb)}" alt="${esc(v.title)}">
+                ${thumbHtml}
                 <span class="vid-duration">${esc(v.duration || "0:00")}</span>
               </a>
               <a href="${pageHref("watch.html?v=" + v.id)}" class="vid-title">${esc(v.title)}</a>
@@ -88,13 +90,17 @@
     });
 
     async function load() {
-      if (feedMode === "subs") {
-        document.getElementById("feed-title").textContent = "My Subscriptions";
-      } else if (searchQuery) {
-        document.getElementById("feed-title").textContent = `Search results for "${params.get("q")}"`;
+      try {
+        if (feedMode === "subs") {
+          document.getElementById("feed-title").textContent = "My Subscriptions";
+        } else if (searchQuery) {
+          document.getElementById("feed-title").textContent = `Search results for "${params.get("q")}"`;
+        }
+        videos = await getAllVideos();
+        renderGrid();
+      } catch (err) {
+        document.getElementById("video-grid").textContent = "Error loading videos: " + err.message;
       }
-      videos = await getAllVideos();
-      renderGrid();
     }
 
     load();
