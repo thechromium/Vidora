@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vidora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="yt-main">
+    <div class="cat-bar" id="cat-bar">
+      <button class="cat-pill active" data-cat="All">All Videos</button>
+      <button class="cat-pill" data-cat="Gaming">Gaming</button>
+      <button class="cat-pill" data-cat="Tech &amp; Gaming">Tech &amp; Retro</button>
+      <button class="cat-pill" data-cat="Comedy">Comedy</button>
+      <button class="cat-pill" data-cat="Animation">Animation</button>
+      <button class="cat-pill" data-cat="Music">Music</button>
+      <button class="cat-pill" data-cat="Vlogs">Vlogs</button>
+    </div>
+
+    <div class="yt-card">
+      <h3 id="feed-title" style="margin:0 0 14px 0; font-size:15px;">Recommended</h3>
+      <div class="video-grid" id="video-grid">Loading videos...</div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initLayout, esc, channelHref, pageHref } from "./ui.js";
+    import { getAllVideos, getChannel, getSubscriptions } from "./storage.js";
+
+    const params = new URLSearchParams(window.location.search);
+    const feedMode = params.get("feed") || "home";
+    const searchQuery = (params.get("q") || "").toLowerCase();
+
+    initLayout(feedMode === "subs" ? "subs" : "home");
+
+    let videos = [];
+    let selectedCat = "All";
+
+    function renderGrid() {
+      const grid = document.getElementById("video-grid");
+      const subs = getSubscriptions();
+
+      const filtered = videos.filter((v) => {
+        if (feedMode === "subs" && !subs.includes(v.username)) return false;
+        if (selectedCat !== "All" && v.category !== selectedCat) return false;
+        if (searchQuery) {
+          const hay = `${v.title} ${v.description} ${v.username}`.toLowerCase();
+          if (!hay.includes(searchQuery)) return false;
+        }
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        grid.innerHTML = `<p style="color:#666;">No videos found.</p>`;
+        return;
+      }
+
+      grid.innerHTML = filtered
+        .map((v) => {
+          const ch = getChannel(v.username);
+          const author = ch ? ch.displayName : v.username;
+          const thumb = v.thumbnailUrl || "https://placeholder.com";
+          return `
+            <div class="vid-item">
+              <a href="${pageHref("watch.html?v=" + v.id)}" class="vid-thumb-box">
+                <img src="${esc(thumb)}" alt="${esc(v.title)}">
+                <span class="vid-duration">${esc(v.duration || "0:00")}</span>
+              </a>
+              <a href="${pageHref("watch.html?v=" + v.id)}" class="vid-title">${esc(v.title)}</a>
+              <div class="vid-sub">
+                by <a href="${channelHref(v.username)}">${esc(author)}</a><br>
+                ${v.views.toLocaleString()} views &bull; ${esc(v.uploadedAt)}
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    document.querySelectorAll(".cat-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".cat-pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        selectedCat = btn.dataset.cat;
+        renderGrid();
+      });
+    });
+
+    async function load() {
+      if (feedMode === "subs") {
+        document.getElementById("feed-title").textContent = "My Subscriptions";
+      } else if (searchQuery) {
+        document.getElementById("feed-title").textContent = `Search results for "${params.get("q")}"`;
+      }
+      videos = await getAllVideos();
+      renderGrid();
+    }
+
+    load();
+  </script>
+</body>
+</html>
