@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Channel - Vidora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="yt-main" style="padding-top:0;">
+    <div style="max-width:1060px; margin:0 auto;">
+      <div id="banner" class="channel-banner">
+        <div id="avatar" class="channel-avatar-lg">V</div>
+      </div>
+
+      <div class="channel-bar">
+        <div>
+          <h1 id="ch-name" style="margin:0; font-size:19px;">Channel</h1>
+          <div style="font-size:11px; color:#666; margin-top:2px;">/user/<span id="ch-slug"></span></div>
+        </div>
+        <div class="yt-sub-wrap">
+          <button id="ch-sub-btn" class="yt-btn-sub">Subscribe</button>
+          <span id="ch-sub-count" class="yt-sub-count">0</span>
+        </div>
+      </div>
+
+      <div class="cat-bar">
+        <button class="cat-pill active" data-tab="videos">Videos</button>
+        <button class="cat-pill" data-tab="about">About</button>
+      </div>
+
+      <div id="tab-videos" class="yt-card">
+        <div class="video-grid" id="ch-video-grid">Loading videos...</div>
+      </div>
+
+      <div id="tab-about" class="yt-card" style="display:none;">
+        <h3 style="margin-top:0; font-size:14px;">Description</h3>
+        <p id="ch-bio" style="white-space:pre-wrap;"></p>
+        <p style="font-size:11px; color:#666;">Joined <span id="ch-joined">-</span></p>
+
+        <div id="edit-profile-box" style="display:none; border-top:1px solid #e2e2e2; padding-top:12px; margin-top:12px;">
+          <h4 style="margin:0 0 8px 0;">Customize Channel</h4>
+          <label class="field-label">Banner Color</label>
+          <input type="color" id="banner-color-input" style="margin-bottom:10px;">
+          <label class="field-label">Bio</label>
+          <textarea id="bio-edit-input" class="yt-textarea" rows="3"></textarea>
+          <button id="save-profile-btn" class="yt-btn yt-btn-blue">Save</button>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initLayout, esc, pageHref } from "./ui.js";
+    import {
+      getChannel, getCurrentUser, getAllVideos, isSubscribed,
+      toggleSubscribe, getSubscriberCount, updateChannelProfile
+    } from "./storage.js";
+
+    const currentUser = getCurrentUser();
+
+    function extractUsername() {
+      const path = window.location.pathname;
+      const match = path.match(/\/user\/([^\/?#]+)/i);
+      if (match) return decodeURIComponent(match[1]);
+      return new URLSearchParams(window.location.search).get("u") || "";
+    }
+
+    const username = extractUsername();
+    initLayout(currentUser && currentUser.username === username ? "channel" : "");
+
+    const channel = getChannel(username);
+
+    function renderSub() {
+      if (!channel) return;
+      const subbed = isSubscribed(channel.username);
+      const btn = document.getElementById("ch-sub-btn");
+      btn.textContent = subbed ? "Subscribed" : "Subscribe";
+      btn.classList.toggle("subscribed", subbed);
+      document.getElementById("ch-sub-count").textContent = getSubscriberCount(channel).toLocaleString();
+    }
+
+    async function loadChannel() {
+      if (!channel) {
+        document.getElementById("ch-name").textContent = "This channel does not exist.";
+        return;
+      }
+
+      document.title = `${channel.displayName} - Vidora`;
+      document.getElementById("ch-name").textContent = channel.displayName;
+      document.getElementById("ch-slug").textContent = channel.username;
+      document.getElementById("avatar").textContent = channel.avatarText;
+      document.getElementById("banner").style.background = channel.bannerColor || "#167ac6";
+      document.getElementById("ch-bio").textContent = channel.bio || "";
+      document.getElementById("ch-joined").textContent = channel.joined || "";
+
+      if (currentUser && currentUser.username === channel.username) {
+        document.getElementById("edit-profile-box").style.display = "block";
+        document.getElementById("banner-color-input").value = channel.bannerColor || "#167ac6";
+        document.getElementById("bio-edit-input").value = channel.bio || "";
+      }
+
+      renderSub();
+
+      const all = await getAllVideos();
+      const mine = all.filter((v) => v.username === channel.username);
+      const grid = document.getElementById("ch-video-grid");
+
+      if (mine.length === 0) {
+        grid.innerHTML = `<p style="color:#666;">This channel hasn't uploaded any videos yet.</p>`;
+        return;
+      }
+
+      grid.innerHTML = mine
+        .map((v) => {
+          const thumb = v.thumbnailUrl || "https://placeholder.com";
+          return `
+            <div class="vid-item">
+              <a href="${pageHref("watch.html?v=" + v.id)}" class="vid-thumb-box">
+                <img src="${esc(thumb)}" alt="${esc(v.title)}">
+                <span class="vid-duration">${esc(v.duration || "0:00")}</span>
+              </a>
+              <a href="${pageHref("watch.html?v=" + v.id)}" class="vid-title">${esc(v.title)}</a>
+              <div class="vid-sub">${v.views.toLocaleString()} views &bull; ${esc(v.uploadedAt)}</div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    document.querySelectorAll(".cat-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".cat-pill").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const tab = btn.dataset.tab;
+        document.getElementById("tab-videos").style.display = tab === "videos" ? "block" : "none";
+        document.getElementById("tab-about").style.display = tab === "about" ? "block" : "none";
+      });
+    });
+
+    document.getElementById("ch-sub-btn").addEventListener("click", () => {
+      if (!currentUser) return alert("Sign in to subscribe.");
+      toggleSubscribe(channel.username);
+      renderSub();
+    });
+
+    document.getElementById("save-profile-btn").addEventListener("click", () => {
+      const bannerColor = document.getElementById("banner-color-input").value;
+      const bio = document.getElementById("bio-edit-input").value;
+      updateChannelProfile(channel.username, { bannerColor, bio });
+      document.getElementById("banner").style.background = bannerColor;
+      document.getElementById("ch-bio").textContent = bio;
+      alert("Channel saved!");
+    });
+
+    loadChannel();
+  </script>
+</body>
+</html>
