@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Watch - Vidora</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="yt-main">
+    <div class="watch-wrap">
+      <div class="watch-primary">
+        <video id="player" class="player-frame" controls autoplay></video>
+
+        <div class="yt-card" style="margin-top:10px;">
+          <h1 id="vid-title" class="watch-title">Loading...</h1>
+
+          <div class="watch-header-row">
+            <div class="creator-row">
+              <div id="creator-avatar" class="avatar-square">V</div>
+              <div>
+                <a id="creator-link" href="#" style="font-weight:bold; font-size:13px;">Creator</a>
+                <div style="margin-top:4px;" class="yt-sub-wrap">
+                  <button id="sub-btn" class="yt-btn-sub">Subscribe</button>
+                  <span id="sub-count" class="yt-sub-count">0</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="views-block">
+              <div id="view-count" class="views-number">0 views</div>
+              <div class="ratio-bar"><div id="ratio-fill" class="ratio-fill" style="width:100%;"></div></div>
+            </div>
+          </div>
+
+          <div class="watch-actions">
+            <div>
+              <button id="like-btn" class="vote-btn">&#128077; <span id="like-count">0</span></button>
+              <button id="dislike-btn" class="vote-btn">&#128078; <span id="dislike-count">0</span></button>
+            </div>
+            <div id="owner-actions" style="display:none;">
+              <button id="delete-btn" class="yt-btn yt-btn-default" style="color:#cc181e;">Delete Video</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Description Card -->
+        <div class="yt-card">
+          <div style="font-weight:bold; font-size:12px; margin-bottom:6px;">
+            Published on <span id="pub-date">-</span> &bull; Category: <span id="vid-cat">-</span>
+          </div>
+          <p id="vid-desc" style="margin:0; white-space:pre-wrap; line-height:1.45;"></p>
+        </div>
+
+        <!-- Comments Card -->
+        <div class="yt-card">
+          <div style="font-weight:bold; font-size:12px; margin-bottom:10px;">
+            ALL COMMENTS (<span id="comment-total">0</span>)
+          </div>
+          <form id="comment-form" style="display:none; margin-bottom:14px;">
+            <textarea id="comment-text" class="yt-textarea" rows="2" placeholder="Share your thoughts..." required></textarea>
+            <button type="submit" class="yt-btn yt-btn-blue">Post</button>
+          </form>
+          <div id="comment-login-note" style="font-size:12px; color:#666; margin-bottom:10px;"></div>
+          <div id="comment-list"></div>
+        </div>
+      </div>
+
+      <!-- Right Sidebar: Up Next -->
+      <div class="watch-sidebar">
+        <div class="yt-card">
+          <div style="font-weight:bold; font-size:12px; margin-bottom:10px;">Up Next</div>
+          <div id="up-next-list"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module">
+    import { initLayout, esc, channelHref, pageHref } from "./ui.js";
+    import {
+      getVideoById, getAllVideos, getChannel, getCurrentUser,
+      addVideoView, voteVideo, isSubscribed, toggleSubscribe,
+      getSubscriberCount, getComments, addComment, deleteUploadedVideo
+    } from "./storage.js";
+
+    initLayout("");
+
+    const videoId = new URLSearchParams(window.location.search).get("v");
+    const user = getCurrentUser();
+    let video = null;
+    let channel = null;
+
+    function renderVotes() {
+      document.getElementById("like-count").textContent = video.likes;
+      document.getElementById("dislike-count").textContent = video.dislikes;
+      const total = video.likes + video.dislikes;
+      const pct = total > 0 ? Math.round((video.likes / total) * 100) : 100;
+      document.getElementById("ratio-fill").style.width = pct + "%";
+
+      document.getElementById("like-btn").classList.toggle("active", video.userVote === "like");
+      document.getElementById("dislike-btn").classList.toggle("active", video.userVote === "dislike");
+    }
+
+    function renderSubState() {
+      if (!channel) return;
+      const subbed = isSubscribed(channel.username);
+      const btn = document.getElementById("sub-btn");
+      btn.textContent = subbed ? "Subscribed" : "Subscribe";
+      btn.classList.toggle("subscribed", subbed);
+      document.getElementById("sub-count").textContent = getSubscriberCount(channel).toLocaleString();
+    }
+
+    function renderComments() {
+      const list = getComments(video.id);
+      document.getElementById("comment-total").textContent = list.length;
+      const box = document.getElementById("comment-list");
+      if (list.length === 0) {
+        box.innerHTML = `<p style="color:#777; font-size:12px;">No comments yet.</p>`;
+        return;
+      }
+      box.innerHTML = list
+        .map(
+          (c) => `
+          <div style="border-top:1px solid #eeeeee; padding:10px 0;">
+            <div style="font-size:12px; margin-bottom:3px;">
+              <a href="${channelHref(c.username)}" style="font-weight:bold;">${esc(c.displayName)}</a>
+              <span style="color:#888; font-size:11px; margin-left:6px;">${esc(c.createdAt)}</span>
+            </div>
+            <div style="font-size:13px;">${esc(c.text)}</div>
+          </div>
+        `
+        )
+        .join("");
+    }
+
+    async function init() {
+      video = await getVideoById(videoId);
+      if (!video) {
+        document.getElementById("vid-title").textContent = "Video not found.";
+        return;
+      }
+
+      addVideoView(video.id);
+      video = await getVideoById(video.id);
+      channel = getChannel(video.username) || {
+        username: video.username,
+        displayName: video.username,
+        avatarText: video.username[0].toUpperCase(),
+        baseSubs: 0
+      };
+
+      document.title = `${video.title} - Vidora`;
+      document.getElementById("player").src = video.videoUrl;
+      document.getElementById("vid-title").textContent = video.title;
+      document.getElementById("view-count").textContent = `${video.views.toLocaleString()} views`;
+      document.getElementById("pub-date").textContent = video.uploadedAt;
+      document.getElementById("vid-cat").textContent = video.category;
+      document.getElementById("vid-desc").textContent = video.description || "No description.";
+
+      const cLink = document.getElementById("creator-link");
+      cLink.textContent = channel.displayName;
+      cLink.href = channelHref(channel.username);
+      document.getElementById("creator-avatar").textContent = channel.avatarText;
+
+      if (user && user.username === video.username && video.isLocalUpload) {
+        document.getElementById("owner-actions").style.display = "block";
+      }
+
+      if (user) {
+        document.getElementById("comment-form").style.display = "block";
+      } else {
+        document.getElementById("comment-login-note").innerHTML = `<a href="${pageHref("login.html")}">Sign in</a> to leave a comment.`;
+      }
+
+      renderVotes();
+      renderSubState();
+      renderComments();
+
+      // Up Next list
+      const all = await getAllVideos();
+      const others = all.filter((v) => v.id !== video.id).slice(0, 8);
+      document.getElementById("up-next-list").innerHTML = others
+        .map((v) => {
+          const thumb = v.thumbnailUrl || "https://placeholder.com";
+          return `
+            <div style="display:flex; gap:8px; margin-bottom:10px;">
+              <a href="${pageHref("watch.html?v=" + v.id)}" style="width:120px; flex-shrink:0; aspect-ratio:16/9; background:#111; display:block;">
+                <img src="${esc(thumb)}" style="width:100%; height:100%; object-fit:cover;">
+              </a>
+              <div style="min-width:0;">
+                <a href="${pageHref("watch.html?v=" + v.id)}" style="font-weight:bold; font-size:12px; display:block; line-height:1.25;">${esc(v.title)}</a>
+                <div class="vid-sub" style="margin-top:3px;">${esc(v.username)}<br>${v.views.toLocaleString()} views</div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    document.getElementById("like-btn").addEventListener("click", async () => {
+      if (!user) return alert("Sign in to rate videos.");
+      voteVideo(video.id, "like");
+      video = await getVideoById(video.id);
+      renderVotes();
+    });
+
+    document.getElementById("dislike-btn").addEventListener("click", async () => {
+      if (!user) return alert("Sign in to rate videos.");
+      voteVideo(video.id, "dislike");
+      video = await getVideoById(video.id);
+      renderVotes();
+    });
+
+    document.getElementById("sub-btn").addEventListener("click", () => {
+      if (!user) return alert("Sign in to subscribe.");
+      toggleSubscribe(channel.username);
+      renderSubState();
+    });
+
+    document.getElementById("comment-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("comment-text");
+      if (!input.value.trim()) return;
+      addComment(video.id, input.value);
+      input.value = "";
+      renderComments();
+    });
+
+    document.getElementById("delete-btn").addEventListener("click", async () => {
+      if (confirm("Delete this video?")) {
+        await deleteUploadedVideo(video.id);
+        window.location.href = pageHref("index.html");
+      }
+    });
+
+    init();
+  </script>
+</body>
+</html>
